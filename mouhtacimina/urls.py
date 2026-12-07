@@ -9,6 +9,8 @@ urlpatterns = [
     path('admin/', admin.site.urls),
 
     # Vitrine publique (visiteurs non connectés)
+    path('api/public/bibliotheque/', include('bibliotheque.public_urls')),
+    path('api/public/cartes/', include('cartes.public_urls')),
     path('api/public/',      include('evenements.public_urls')),
 
     # Auth & membres
@@ -20,6 +22,10 @@ urlpatterns = [
     # Cotisations
     path('api/cotisations/', include('cotisations.urls')),
     path('api/payment/ipn/', paytech_ipn, name='paytech-ipn'),
+
+    # Bibliothèque virtuelle & cartes de membre
+    path('api/bibliotheque/', include('bibliotheque.urls')),
+    path('api/cartes/',      include('cartes.urls')),
 
     # Docs Swagger
     path('api/schema/',  SpectacularAPIView.as_view(),          name='schema'),
