@@ -345,6 +345,12 @@ def paytech_ipn(request):
     except Exception:
         custom_field = {}
 
+    # Les achats de carte de membre ont leur propre modèle : on leur passe la main.
+    if ref_command.startswith('CARTE-'):
+        from cartes.views import traiter_ipn_carte
+        traiter_ipn_carte(type_event, ref_command, payment_method)
+        return HttpResponse('IPN OK', status=200)
+
     paiement_id = custom_field.get('paiement_id')
 
     if type_event == 'sale_complete':
