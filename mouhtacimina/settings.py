@@ -224,6 +224,13 @@ PAYTECH_IPN_URL    = config(
     'PAYTECH_IPN_URL',
     default='https://mouhtacimina-api.onrender.com/api/payment/ipn/',
 )
+# Interrupteur des paiements en ligne (Paytech) pour les cartes de membre.
+# False : le membre envoie l'argent par Wave / Orange Money au numéro
+# ci-dessous, déclare son paiement, et un responsable le valide.
+PAIEMENT_EN_LIGNE_ACTIF = config('PAIEMENT_EN_LIGNE_ACTIF', default=False, cast=bool)
+NUMERO_PAIEMENT_CARTE   = config('NUMERO_PAIEMENT_CARTE', default='773855153')
+NOM_PAIEMENT_CARTE      = config('NOM_PAIEMENT_CARTE', default='')
+
 # URLs spéciales Flutter — ne pas changer
 PAYTECH_SUCCESS_URL = 'https://paytech.sn/mobile/success'
 PAYTECH_CANCEL_URL  = 'https://paytech.sn/mobile/cancel'

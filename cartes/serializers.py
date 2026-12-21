@@ -1,14 +1,32 @@
+from django.conf import settings
 from rest_framework import serializers
+
+from cotisations.models import Paiement
 
 from .models import CarteMembre, OffreCarte
 
 
 class OffreCarteSerializer(serializers.ModelSerializer):
     avantages = serializers.ListField(source='liste_avantages', read_only=True)
+    # Mode de paiement en vigueur : le site affiche Paytech ou les consignes
+    # d'envoi Wave / OM selon ces champs.
+    paiement_en_ligne = serializers.SerializerMethodField()
+    numero_paiement   = serializers.SerializerMethodField()
+    nom_paiement      = serializers.SerializerMethodField()
 
     class Meta:
         model  = OffreCarte
-        fields = ['id', 'libelle', 'description', 'avantages', 'prix', 'annee']
+        fields = ['id', 'libelle', 'description', 'avantages', 'prix', 'annee',
+                  'paiement_en_ligne', 'numero_paiement', 'nom_paiement']
+
+    def get_paiement_en_ligne(self, obj):
+        return settings.PAIEMENT_EN_LIGNE_ACTIF
+
+    def get_numero_paiement(self, obj):
+        return settings.NUMERO_PAIEMENT_CARTE
+
+    def get_nom_paiement(self, obj):
+        return settings.NOM_PAIEMENT_CARTE
 
 
 class CarteMembreSerializer(serializers.ModelSerializer):
@@ -20,16 +38,21 @@ class CarteMembreSerializer(serializers.ModelSerializer):
     titulaire       = serializers.SerializerMethodField()
     cellule_nom     = serializers.SerializerMethodField()
     photo           = serializers.SerializerMethodField()
+    moyen_display   = serializers.SerializerMethodField()
 
     class Meta:
         model  = CarteMembre
         fields = [
             'id', 'numero', 'annee', 'offre', 'offre_libelle',
             'origine', 'origine_display', 'statut', 'statut_display', 'est_valide',
-            'code_verification', 'montant', 'moyen', 'reference_transaction',
+            'code_verification', 'montant', 'moyen', 'moyen_display',
+            'reference_transaction', 'telephone_paiement', 'note',
             'date_creation', 'date_activation',
             'titulaire', 'cellule_nom', 'photo',
         ]
+
+    def get_moyen_display(self, obj):
+        return dict(Paiement.Moyen.choices).get(obj.moyen, obj.moyen)
 
     def get_titulaire(self, obj):
         return obj.membre.nom_complet if obj.membre else None
@@ -50,9 +73,12 @@ class CarteMembreSerializer(serializers.ModelSerializer):
 class CarteAdminSerializer(CarteMembreSerializer):
     membre_email = serializers.CharField(source='membre.email', read_only=True, default=None)
     membre_telephone = serializers.CharField(source='membre.telephone', read_only=True, default=None)
+    valide_par_nom = serializers.CharField(source='valide_par.nom_complet', read_only=True, default=None)
 
     class Meta(CarteMembreSerializer.Meta):
-        fields = CarteMembreSerializer.Meta.fields + ['membre', 'membre_email', 'membre_telephone']
+        fields = CarteMembreSerializer.Meta.fields + [
+            'membre', 'membre_email', 'membre_telephone', 'valide_par_nom',
+        ]
 
 
 class VerificationCarteSerializer(serializers.ModelSerializer):
@@ -85,3 +111,23 @@ class ActivationSerializer(serializers.Serializer):
 
     def validate_code_activation(self, valeur):
         return valeur.strip().upper().replace(' ', '').replace('-', '')
+
+
+class DeclarationPaiementCarteSerializer(serializers.Serializer):
+    moyen = serializers.ChoiceField(choices=Paiement.Moyen.choices)
+    telephone_paiement = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    reference_transaction = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+    def validate(self, donnees):
+        donnees['telephone_paiement'] = donnees.get('telephone_paiement', '').strip()
+        donnees['reference_transaction'] = donnees.get('reference_transaction', '').strip()
+        if donnees['moyen'] != Paiement.Moyen.ESPECES and not donnees['telephone_paiement']:
+            raise serializers.ValidationError(
+                {'telephone_paiement': "Indiquez le numéro depuis lequel vous avez envoyé l'argent."}
+            )
+        return donnees
+
+
+class ValidationCarteSerializer(serializers.Serializer):
+    statut = serializers.ChoiceField(choices=['valide', 'rejete'])
+    note   = serializers.CharField(max_length=255, required=False, allow_blank=True)

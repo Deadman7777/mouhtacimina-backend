@@ -77,6 +77,14 @@ class CarteMembre(models.Model):
     montant = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0'))
     moyen   = models.CharField(max_length=20, blank=True)
     reference_transaction = models.CharField(max_length=100, blank=True, db_index=True)
+    # Paiement déclaré à la main (Wave / OM vers le numéro du dahira)
+    telephone_paiement = models.CharField(
+        max_length=20, blank=True, help_text="Numéro depuis lequel le membre a envoyé l'argent"
+    )
+    valide_par = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='cartes_validees'
+    )
+    note = models.CharField(max_length=255, blank=True)
 
     date_creation   = models.DateTimeField(auto_now_add=True)
     date_activation = models.DateTimeField(null=True, blank=True)

@@ -1,11 +1,20 @@
 """
-Cartes de membre : achat en ligne (Paytech), activation des cartes physiques,
-vérification publique par QR code.
+Cartes de membre : achat (Paytech ou paiement déclaré), activation des cartes
+physiques, vérification publique par QR code.
 
-Parcours d'achat :
-  1. POST /api/cartes/acheter/  → carte « en_attente » + redirect_url Paytech
-  2. L'IPN Paytech (/api/payment/ipn/, référence « CARTE-… ») l'active
-  3. Le site revient sur /carte-membre/succes?ref=… et interroge mes-cartes
+Parcours d'achat, selon settings.PAIEMENT_EN_LIGNE_ACTIF :
+
+  En ligne (True)
+    1. POST /api/cartes/acheter/  → carte « en_attente » + redirect_url Paytech
+    2. L'IPN Paytech (/api/payment/ipn/, référence « CARTE-… ») l'active
+    3. Le site revient sur /carte-membre/succes?ref=… et interroge mes-cartes
+
+  Manuel (False, par défaut)
+    1. Le membre envoie le prix par Wave / OM au NUMERO_PAIEMENT_CARTE
+    2. POST /api/cartes/acheter/ avec moyen, téléphone et référence
+       → carte « en_attente »
+    3. Un responsable vérifie la réception et valide :
+       POST /api/cartes/admin/{id}/valider/ → carte « active »
 """
 import uuid
 
@@ -13,6 +22,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import (
     action, api_view, authentication_classes, permission_classes, throttle_classes,
@@ -28,7 +38,8 @@ from cotisations.paytech_service import PaytechService
 from .models import CarteMembre, OffreCarte
 from .serializers import (
     ActivationSerializer, CarteAdminSerializer, CarteMembreSerializer,
-    OffreCarteSerializer, VerificationCarteSerializer,
+    DeclarationPaiementCarteSerializer, OffreCarteSerializer,
+    ValidationCarteSerializer, VerificationCarteSerializer,
 )
 
 PREFIXE_REF = 'CARTE-'
@@ -82,7 +93,9 @@ def mes_cartes(request):
 def acheter_carte(request):
     """
     POST /api/cartes/acheter/
-    Body : { "offre": <id>, "moyen": "Wave" | "Orange Money" | "Free Money" }
+    En ligne : { "offre": <id>, "moyen": "Wave" | "Orange Money" | "Free Money" }
+    Manuel   : { "offre": <id>, "moyen": "wave" | "orange_money" | "free_money" | "especes",
+                 "telephone_paiement": "77…", "reference_transaction": "…" }
     """
     from cotisations.views import _moyen_vers_choix
 
@@ -98,6 +111,9 @@ def acheter_carte(request):
             {'error': f"Vous avez déjà une carte active pour {offre.annee} ({existante.numero})."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+
+    if not settings.PAIEMENT_EN_LIGNE_ACTIF:
+        return _declarer_paiement_carte(request, offre)
 
     moyen = request.data.get('moyen', 'Wave, Orange Money, Free Money')
 
@@ -134,6 +150,38 @@ def acheter_carte(request):
     carte.delete()
     return Response({'error': result.get('message', 'Erreur Paytech')},
                     status=status.HTTP_502_BAD_GATEWAY)
+
+
+def _declarer_paiement_carte(request, offre):
+    """Paiement envoyé hors ligne : la carte attend la validation d'un responsable."""
+    membre = request.user
+    serializer = DeclarationPaiementCarteSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    with transaction.atomic():
+        # Verrou sur le membre : deux clics rapprochés ne créent qu'une demande.
+        type(membre).objects.select_for_update().filter(pk=membre.pk).first()
+        en_attente = CarteMembre.objects.filter(
+            membre=membre, offre=offre, statut=CarteMembre.Statut.EN_ATTENTE
+        ).first()
+        if en_attente:
+            return Response(
+                {'error': "Votre paiement est déjà enregistré et attend la validation "
+                          f"d'un responsable ({en_attente.numero})."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        carte = CarteMembre.objects.create(
+            offre=offre, membre=membre, annee=offre.annee,
+            origine=CarteMembre.Origine.EN_LIGNE,
+            statut=CarteMembre.Statut.EN_ATTENTE,
+            montant=offre.prix,
+            **serializer.validated_data,
+        )
+
+    return Response(
+        CarteMembreSerializer(carte, context={'request': request}).data,
+        status=status.HTTP_201_CREATED,
+    )
 
 
 class ActivationThrottle(ScopedRateThrottle):
@@ -191,6 +239,7 @@ class CarteAdminViewSet(viewsets.ReadOnlyModelViewSet):
     """
     GET /api/cartes/admin/          — Toutes les cartes (filtres : statut, origine, annee, offre)
     GET /api/cartes/admin/stats/    — Compteurs du tableau de bord
+    POST /api/cartes/admin/{id}/valider/ — { "statut": "valide" | "rejete", "note": "" }
     """
     serializer_class   = CarteAdminSerializer
     permission_classes = [IsAdminCellule]
@@ -207,6 +256,38 @@ class CarteAdminViewSet(viewsets.ReadOnlyModelViewSet):
             # de cartes physiques non attribuées.
             qs = qs.filter(Q(membre__cellule=user.cellule) | Q(membre__isnull=True))
         return qs
+
+    @action(detail=True, methods=['post'])
+    def valider(self, request, pk=None):
+        serializer = ValidationCarteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = serializer.validated_data['statut']
+
+        with transaction.atomic():
+            carte = get_object_or_404(
+                self.get_queryset().select_for_update(of=('self',)), pk=pk
+            )
+            if carte.statut != CarteMembre.Statut.EN_ATTENTE or carte.membre is None:
+                return Response({'error': "Cette carte n'attend pas de validation."},
+                                status=status.HTTP_400_BAD_REQUEST)
+
+            if decision == 'valide':
+                existante = _carte_active_existante(carte.membre, carte.annee)
+                if existante:
+                    return Response(
+                        {'error': f"Ce membre a déjà une carte active pour {carte.annee} "
+                                  f"({existante.numero})."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                carte.statut = CarteMembre.Statut.ACTIVE
+                carte.date_activation = timezone.now()
+            else:
+                carte.statut = CarteMembre.Statut.ANNULEE
+            carte.valide_par = request.user
+            carte.note = serializer.validated_data.get('note', '')
+            carte.save()
+
+        return Response(CarteAdminSerializer(carte, context={'request': request}).data)
 
     @action(detail=False, methods=['get'])
     def stats(self, request):
