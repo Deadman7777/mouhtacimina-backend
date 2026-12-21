@@ -33,6 +33,12 @@ class Cellule(models.Model):
         help_text="Montant de référence : 1000 (mensuel) ou 50000 (annuel)"
     )
 
+    # Wave / Orange Money où les membres de la cellule envoient leurs paiements
+    numero_paiement = models.CharField(
+        max_length=20, blank=True,
+        help_text="Numéro Wave / OM qui reçoit les paiements (cartes de membre) de la cellule"
+    )
+
     class Meta:
         verbose_name = 'Cellule'
         ordering = ['nom']

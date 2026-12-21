@@ -35,7 +35,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from accounts.permissions import IsAdminCellule
 from cotisations.paytech_service import PaytechService
 
-from .models import CarteMembre, OffreCarte
+from .models import CarteMembre, OffreCarte, numero_paiement_pour
 from .serializers import (
     ActivationSerializer, CarteAdminSerializer, CarteMembreSerializer,
     DeclarationPaiementCarteSerializer, OffreCarteSerializer,
@@ -175,6 +175,7 @@ def _declarer_paiement_carte(request, offre):
             origine=CarteMembre.Origine.EN_LIGNE,
             statut=CarteMembre.Statut.EN_ATTENTE,
             montant=offre.prix,
+            numero_destinataire=numero_paiement_pour(membre),
             **serializer.validated_data,
         )
 

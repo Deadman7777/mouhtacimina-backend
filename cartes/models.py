@@ -20,6 +20,13 @@ def annee_courante():
     return timezone.localdate().year
 
 
+def numero_paiement_pour(membre):
+    """Numéro Wave / OM de la cellule du membre, sinon celui de repli."""
+    from django.conf import settings
+    cellule = getattr(membre, 'cellule', None)
+    return (cellule.numero_paiement if cellule else '') or settings.NUMERO_PAIEMENT_CARTE
+
+
 class OffreCarte(models.Model):
     """Formule de carte proposée à l'achat (ex. « Carte membre 2027 — 2 000 FCFA »)."""
     libelle     = models.CharField(max_length=120)
@@ -80,6 +87,9 @@ class CarteMembre(models.Model):
     # Paiement déclaré à la main (Wave / OM vers le numéro du dahira)
     telephone_paiement = models.CharField(
         max_length=20, blank=True, help_text="Numéro depuis lequel le membre a envoyé l'argent"
+    )
+    numero_destinataire = models.CharField(
+        max_length=20, blank=True, help_text="Numéro du dahira auquel le membre a été invité à payer"
     )
     valide_par = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name='cartes_validees'

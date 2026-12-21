@@ -11,7 +11,8 @@ class CelluleSerializer(serializers.ModelSerializer):
     class Meta:
         model  = Cellule
         fields = ['id', 'nom', 'nom_display', 'description', 'date_creation',
-                  'nb_membres', 'type_bareme', 'bareme_display', 'montant_cotisation']
+                  'nb_membres', 'type_bareme', 'bareme_display', 'montant_cotisation',
+                  'numero_paiement']
 
     def get_nb_membres(self, obj):
         return obj.membres.filter(est_actif=True).count()
