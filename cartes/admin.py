@@ -35,17 +35,32 @@ def annuler(modeladmin, request, queryset):
     messages.success(request, f"{n} carte(s) annulée(s).")
 
 
+@admin.action(description="Valider le paiement (activer les cartes en attente)")
+def valider_paiement(modeladmin, request, queryset):
+    n = 0
+    for carte in queryset.filter(statut=CarteMembre.Statut.EN_ATTENTE, membre__isnull=False):
+        deja = CarteMembre.objects.filter(
+            membre=carte.membre, annee=carte.annee, statut=CarteMembre.Statut.ACTIVE
+        ).exists()
+        if deja:
+            continue
+        carte.valide_par = request.user
+        carte.activer()
+        n += 1
+    messages.success(request, f"{n} carte(s) activée(s).")
+
+
 @admin.register(CarteMembre)
 class CarteMembreAdmin(admin.ModelAdmin):
     list_display    = ['numero', 'membre', 'offre', 'annee', 'origine', 'statut',
-                       'montant', 'date_activation']
+                       'montant', 'moyen', 'telephone_paiement', 'date_activation']
     list_filter     = ['statut', 'origine', 'annee', 'offre']
     search_fields   = ['numero', 'membre__email', 'membre__first_name',
-                       'membre__last_name', 'reference_transaction']
+                       'membre__last_name', 'reference_transaction', 'telephone_paiement']
     readonly_fields = ['numero', 'code_verification', 'date_creation', 'date_activation',
-                       'reference_transaction']
+                       'valide_par']
     autocomplete_fields = ['membre']
-    actions         = [exporter_codes, annuler]
+    actions         = [valider_paiement, exporter_codes, annuler]
 
     def save_model(self, request, obj, form, change):
         # Carte physique saisie à la main dans l'admin : lui donner un code.

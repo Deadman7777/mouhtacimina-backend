@@ -10,7 +10,7 @@ from .models import CarteMembre, OffreCarte
 PAYTECH_OK = {'success': 1, 'redirect_url': 'https://paytech.sn/payment/checkout/xyz', 'token': 't'}
 
 
-@override_settings(PAYTECH_API_KEY='cle', PAYTECH_API_SECRET='secret')
+@override_settings(PAYTECH_API_KEY='cle', PAYTECH_API_SECRET='secret', PAIEMENT_EN_LIGNE_ACTIF=True)
 class CartesTests(TestCase):
 
     def setUp(self):
@@ -116,3 +116,87 @@ class CartesTests(TestCase):
         self.assertEqual(self.client.get('/api/cartes/admin/').status_code, 403)
         self.membre.role = 'super_admin'; self.membre.save()
         self.assertEqual(self.client.get('/api/cartes/admin/stats/').status_code, 200)
+
+
+
+@override_settings(PAIEMENT_EN_LIGNE_ACTIF=False, NUMERO_PAIEMENT_CARTE='770000000')
+class PaiementManuelCartesTests(TestCase):
+
+    def setUp(self):
+        self.membre = User.objects.create_user(
+            username='b@x.sn', email='b@x.sn', password='motdepasse123',
+            first_name='Modou', last_name='Fall', telephone='781112233')
+        self.admin = User.objects.create_user(
+            username='admin@x.sn', email='admin@x.sn', password='motdepasse123',
+            role='super_admin')
+        self.offre = OffreCarte.objects.create(libelle='Carte membre', prix=2000, annee=2099)
+        self.client = APIClient()
+        self.client.force_authenticate(self.membre)
+        self.client_admin = APIClient()
+        self.client_admin.force_authenticate(self.admin)
+
+    def declarer(self, **corps):
+        return self.client.post('/api/cartes/acheter/', {
+            'offre': self.offre.id, 'moyen': 'wave',
+            'telephone_paiement': '781112233', 'reference_transaction': 'T123', **corps,
+        })
+
+    def test_offre_annonce_le_mode_manuel(self):
+        offre = APIClient().get('/api/public/cartes/offres/').json()[0]
+        self.assertFalse(offre['paiement_en_ligne'])
+        self.assertEqual(offre['numero_paiement'], '770000000')
+
+    @patch('cartes.views.PaytechService.demander_paiement')
+    def test_declaration_puis_validation(self, paytech):
+        r = self.declarer()
+        self.assertEqual(r.status_code, 201, r.content)
+        paytech.assert_not_called()
+        carte = CarteMembre.objects.get()
+        self.assertEqual((carte.statut, carte.moyen, carte.telephone_paiement),
+                         ('en_attente', 'wave', '781112233'))
+
+        # Pas de deuxième demande tant que la première attend
+        self.assertEqual(self.declarer().status_code, 400)
+        # Le membre ne peut pas valider lui-même
+        self.assertEqual(
+            self.client.post(f'/api/cartes/admin/{carte.id}/valider/', {'statut': 'valide'}).status_code,
+            403)
+
+        r = self.client_admin.post(f'/api/cartes/admin/{carte.id}/valider/', {'statut': 'valide'})
+        self.assertEqual(r.status_code, 200, r.content)
+        carte.refresh_from_db()
+        self.assertEqual(carte.statut, 'active')
+        self.assertEqual(carte.valide_par, self.admin)
+        self.assertTrue(carte.est_valide)
+
+        # Déjà traitée ; et carte de l'année déjà active
+        self.assertEqual(
+            self.client_admin.post(f'/api/cartes/admin/{carte.id}/valider/', {'statut': 'valide'}).status_code,
+            400)
+        self.assertEqual(self.declarer().status_code, 400)
+
+    def test_rejet_permet_de_redeclarer(self):
+        carte_id = self.declarer().json()['id']
+        r = self.client_admin.post(f'/api/cartes/admin/{carte_id}/valider/',
+                                   {'statut': 'rejete', 'note': 'Rien reçu'})
+        self.assertEqual(r.json()['statut'], 'annulee')
+        self.assertEqual(self.declarer().status_code, 201)
+
+    def test_telephone_obligatoire_sauf_especes(self):
+        self.assertEqual(self.declarer(telephone_paiement='').status_code, 400)
+        self.assertEqual(self.declarer(telephone_paiement='', moyen='especes').status_code, 201)
+
+    def test_admin_cellule_ne_valide_pas_hors_cellule(self):
+        from accounts.models import Cellule
+        c1 = Cellule.objects.create(nom=Cellule.Nom.choices[0][0])
+        c2 = Cellule.objects.create(nom=Cellule.Nom.choices[1][0])
+        self.membre.cellule = c1
+        self.membre.save()
+        admin_c2 = User.objects.create_user(
+            username='ac@x.sn', email='ac@x.sn', password='motdepasse123',
+            role='admin_cellule', cellule=c2)
+        carte_id = self.declarer().json()['id']
+        client = APIClient()
+        client.force_authenticate(admin_c2)
+        r = client.post(f'/api/cartes/admin/{carte_id}/valider/', {'statut': 'valide'})
+        self.assertEqual(r.status_code, 404)
