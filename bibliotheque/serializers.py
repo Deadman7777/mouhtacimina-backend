@@ -20,7 +20,7 @@ def image_drive(url):
     utilisateurs disposant du lien »). Pour un PDF, c'est sa première page.
     """
     identifiant = id_drive(url)
-    return f'https://drive.google.com/thumbnail?id={identifiant}&sz=w800' if identifiant else url
+    return f'https://drive.google.com/thumbnail?id={identifiant}&sz=w400' if identifiant else url
 
 
 def _url_absolue(request, champ_fichier, url_secours):
