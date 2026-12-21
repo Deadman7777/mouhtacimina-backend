@@ -174,6 +174,17 @@ class InscriptionSerializer(serializers.ModelSerializer):
             'ufr', 'specialite', 'niveau_etude', 'promo',
         ]
 
+    def validate_email(self, value):
+        # La connexion ignore la casse : deux comptes ne doivent pas
+        # différer que par elle.
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("Un compte existe déjà avec cet email.")
+        return value
+
+    def validate_username(self, value):
+        return value.strip().lower()
+
     def validate(self, data):
         if data['password'] != data.pop('password2'):
             raise serializers.ValidationError(
@@ -212,6 +223,11 @@ class ChangerMotDePasseSerializer(serializers.Serializer):
 class TokenAvecInfosSerializer(TokenObtainPairSerializer):
     """JWT enrichi avec les infos du membre."""
     def validate(self, attrs):
+        # Email sans tenir compte de la casse ni des espaces : sur téléphone,
+        # le clavier met souvent une majuscule à la première lettre.
+        saisi = (attrs.get(self.username_field) or '').strip()
+        comptes = list(User.objects.filter(email__iexact=saisi).values_list('email', flat=True)[:2])
+        attrs[self.username_field] = comptes[0] if len(comptes) == 1 else saisi
         data         = super().validate(attrs)
         data['membre'] = MembreDetailSerializer(self.user).data
         return data

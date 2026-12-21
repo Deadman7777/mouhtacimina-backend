@@ -135,3 +135,20 @@ class DroitsMembresTests(APITestCase):
     def test_bureau_garde_la_lecture_de_l_annuaire(self):
         self.client.force_authenticate(self.bureau_ugb)
         self.assertEqual(self.client.get('/api/auth/membres/').status_code, 200)
+
+
+class ConnexionEmailInsensibleTests(APITestCase):
+
+    def setUp(self):
+        from accounts.models import User
+        User.objects.create_user(username='awa@x.sn', email='awa@x.sn', password='motdepasse123')
+
+    def test_connexion_avec_majuscule_et_espaces(self):
+        from rest_framework.test import APIClient
+        r = APIClient().post('/api/auth/login/', {'email': ' Awa@X.sn ', 'password': 'motdepasse123'})
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_mauvais_mot_de_passe_reste_refuse(self):
+        from rest_framework.test import APIClient
+        r = APIClient().post('/api/auth/login/', {'email': 'Awa@x.sn', 'password': 'faux'})
+        self.assertEqual(r.status_code, 401)
