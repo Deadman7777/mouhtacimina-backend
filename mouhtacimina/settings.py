@@ -228,7 +228,9 @@ PAYTECH_IPN_URL    = config(
 # False : le membre envoie l'argent par Wave / Orange Money au numéro
 # ci-dessous, déclare son paiement, et un responsable le valide.
 PAIEMENT_EN_LIGNE_ACTIF = config('PAIEMENT_EN_LIGNE_ACTIF', default=False, cast=bool)
-NUMERO_PAIEMENT_CARTE   = config('NUMERO_PAIEMENT_CARTE', default='773855153')
+# Numéro de repli (cellule sans numéro, ou membre sans cellule) ; chaque
+# cellule a le sien dans Cellule.numero_paiement.
+NUMERO_PAIEMENT_CARTE   = config('NUMERO_PAIEMENT_CARTE', default='775967470')
 NOM_PAIEMENT_CARTE      = config('NOM_PAIEMENT_CARTE', default='')
 
 # URLs spéciales Flutter — ne pas changer

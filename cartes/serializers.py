@@ -1,6 +1,7 @@
 from django.conf import settings
 from rest_framework import serializers
 
+from accounts.models import Cellule
 from cotisations.models import Paiement
 
 from .models import CarteMembre, OffreCarte
@@ -13,11 +14,13 @@ class OffreCarteSerializer(serializers.ModelSerializer):
     paiement_en_ligne = serializers.SerializerMethodField()
     numero_paiement   = serializers.SerializerMethodField()
     nom_paiement      = serializers.SerializerMethodField()
+    numeros_cellules  = serializers.SerializerMethodField()
 
     class Meta:
         model  = OffreCarte
         fields = ['id', 'libelle', 'description', 'avantages', 'prix', 'annee',
-                  'paiement_en_ligne', 'numero_paiement', 'nom_paiement']
+                  'paiement_en_ligne', 'numero_paiement', 'nom_paiement',
+                  'numeros_cellules']
 
     def get_paiement_en_ligne(self, obj):
         return settings.PAIEMENT_EN_LIGNE_ACTIF
@@ -27,6 +30,11 @@ class OffreCarteSerializer(serializers.ModelSerializer):
 
     def get_nom_paiement(self, obj):
         return settings.NOM_PAIEMENT_CARTE
+
+    def get_numeros_cellules(self, obj):
+        """{id de cellule: numéro}, pour afficher au membre celui de sa cellule."""
+        return {str(c.pk): c.numero_paiement
+                for c in Cellule.objects.exclude(numero_paiement='')}
 
 
 class CarteMembreSerializer(serializers.ModelSerializer):
@@ -46,7 +54,7 @@ class CarteMembreSerializer(serializers.ModelSerializer):
             'id', 'numero', 'annee', 'offre', 'offre_libelle',
             'origine', 'origine_display', 'statut', 'statut_display', 'est_valide',
             'code_verification', 'montant', 'moyen', 'moyen_display',
-            'reference_transaction', 'telephone_paiement', 'note',
+            'reference_transaction', 'telephone_paiement', 'numero_destinataire', 'note',
             'date_creation', 'date_activation',
             'titulaire', 'cellule_nom', 'photo',
         ]

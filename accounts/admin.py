@@ -5,7 +5,8 @@ from .models import User, Cellule
 
 @admin.register(Cellule)
 class CelluleAdmin(admin.ModelAdmin):
-    list_display = ['nom', 'date_creation']
+    list_display  = ['nom', 'numero_paiement', 'date_creation']
+    list_editable = ['numero_paiement']
 
 
 @admin.register(User)

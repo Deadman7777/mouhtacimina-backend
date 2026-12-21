@@ -53,7 +53,8 @@ def valider_paiement(modeladmin, request, queryset):
 @admin.register(CarteMembre)
 class CarteMembreAdmin(admin.ModelAdmin):
     list_display    = ['numero', 'membre', 'offre', 'annee', 'origine', 'statut',
-                       'montant', 'moyen', 'telephone_paiement', 'date_activation']
+                       'montant', 'moyen', 'telephone_paiement', 'numero_destinataire',
+                       'date_activation']
     list_filter     = ['statut', 'origine', 'annee', 'offre']
     search_fields   = ['numero', 'membre__email', 'membre__first_name',
                        'membre__last_name', 'reference_transaction', 'telephone_paiement']

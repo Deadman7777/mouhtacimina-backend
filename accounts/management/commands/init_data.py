@@ -23,6 +23,10 @@ class Command(BaseCommand):
             'DIASPORA': ('Cellule Diaspora',            'aucun',   Decimal('0')),
         }
 
+        # Numéros Wave / OM communiqués par le bureau le 2026-12-21. Posés
+        # seulement s'ils sont vides : une correction faite dans l'admin reste.
+        numeros = {'UGB': '775967470', 'DAKAR': '775050226', 'NORD': '776518211'}
+
         for nom, (desc, bareme, montant) in config.items():
             c, created = Cellule.objects.get_or_create(
                 nom=nom,
@@ -35,7 +39,9 @@ class Command(BaseCommand):
             if not created:
                 c.type_bareme        = bareme
                 c.montant_cotisation = montant
-                c.save()
+            if not c.numero_paiement and nom in numeros:
+                c.numero_paiement = numeros[nom]
+            c.save()
             etat = "créée" if created else "mise à jour"
             self.stdout.write(
                 f"  Cellule {c.get_nom_display()} {etat} "

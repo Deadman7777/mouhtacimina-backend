@@ -200,3 +200,27 @@ class PaiementManuelCartesTests(TestCase):
         client.force_authenticate(admin_c2)
         r = client.post(f'/api/cartes/admin/{carte_id}/valider/', {'statut': 'valide'})
         self.assertEqual(r.status_code, 404)
+
+
+@override_settings(PAIEMENT_EN_LIGNE_ACTIF=False, NUMERO_PAIEMENT_CARTE='775967470')
+class NumeroParCelluleTests(TestCase):
+
+    def test_numero_de_la_cellule_sinon_repli(self):
+        from accounts.models import Cellule
+        dakar = Cellule.objects.create(nom='DAKAR', numero_paiement='775050226')
+        diaspora = Cellule.objects.create(nom='DIASPORA')
+        offre = OffreCarte.objects.create(libelle='Carte membre', prix=2000, annee=2099)
+
+        publique = APIClient().get('/api/public/cartes/offres/').json()[0]
+        self.assertEqual(publique['numeros_cellules'], {str(dakar.pk): '775050226'})
+
+        for i, (cellule, attendu) in enumerate([(dakar, '775050226'), (diaspora, '775967470'),
+                                                (None, '775967470')]):
+            membre = User.objects.create_user(
+                username=f'm{i}@x.sn', email=f'm{i}@x.sn', password='motdepasse123', cellule=cellule)
+            client = APIClient()
+            client.force_authenticate(membre)
+            r = client.post('/api/cartes/acheter/', {
+                'offre': offre.id, 'moyen': 'wave', 'telephone_paiement': '781112233'})
+            self.assertEqual(r.status_code, 201, r.content)
+            self.assertEqual(r.json()['numero_destinataire'], attendu)
