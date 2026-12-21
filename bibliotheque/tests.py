@@ -37,3 +37,22 @@ class BibliothequeTests(TestCase):
         c.force_authenticate(membre)
         self.assertEqual(c.get(f'/api/bibliotheque/{self.reserve.id}/contenu/')
                          .json()['contenu_url'], 'https://exemple.sn/b.pdf')
+
+
+class CouvertureDriveTests(TestCase):
+
+    def test_liens_drive_convertis_en_image(self):
+        from .serializers import image_drive
+        attendu = 'https://drive.google.com/thumbnail?id=1AbCdEfGhIjKlMnOp&sz=w800'
+        for lien in ['https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing',
+                     'https://drive.google.com/open?id=1AbCdEfGhIjKlMnOp',
+                     'https://drive.google.com/uc?export=view&id=1AbCdEfGhIjKlMnOp']:
+            self.assertEqual(image_drive(lien), attendu)
+        self.assertEqual(image_drive('https://exemple.sn/a.jpg'), 'https://exemple.sn/a.jpg')
+
+    def test_pdf_drive_sans_couverture_donne_sa_premiere_page(self):
+        from .models import Ouvrage
+        from .serializers import OuvrageListSerializer
+        o = Ouvrage.objects.create(
+            titre='Kitab', lien_externe='https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view')
+        self.assertIn('thumbnail?id=1AbCdEfGhIjKlMnOp', OuvrageListSerializer(o).data['couverture'])

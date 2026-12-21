@@ -1,6 +1,26 @@
+import re
+
 from rest_framework import serializers
 
 from .models import Categorie, Ouvrage
+
+# Lien de partage Google Drive : …/file/d/<id>/view, …/open?id=<id>, …?id=<id>
+_DRIVE_ID = re.compile(r'drive\.google\.com/(?:file/d/([\w-]{10,})|(?:open|uc|thumbnail)\?(?:.*&)?id=([\w-]{10,}))')
+
+
+def id_drive(url):
+    m = _DRIVE_ID.search(url or '')
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def image_drive(url):
+    """
+    Un lien de partage Drive ouvre la visionneuse, pas l'image : on passe par
+    la miniature, servie comme une vraie image (fichier partagé « Tous les
+    utilisateurs disposant du lien »). Pour un PDF, c'est sa première page.
+    """
+    identifiant = id_drive(url)
+    return f'https://drive.google.com/thumbnail?id={identifiant}&sz=w800' if identifiant else url
 
 
 def _url_absolue(request, champ_fichier, url_secours):
@@ -36,7 +56,13 @@ class OuvrageListSerializer(serializers.ModelSerializer):
         ]
 
     def get_couverture(self, obj):
-        return _url_absolue(self.context.get('request'), obj.couverture, obj.couverture_url)
+        if obj.couverture or obj.couverture_url:
+            return _url_absolue(self.context.get('request'), obj.couverture,
+                                image_drive(obj.couverture_url))
+        # Sans couverture, un PDF sur Drive fournit la sienne : sa première page.
+        if not obj.fichier and id_drive(obj.lien_externe):
+            return image_drive(obj.lien_externe)
+        return None
 
 
 class OuvrageDetailSerializer(OuvrageListSerializer):

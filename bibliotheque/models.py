@@ -64,11 +64,13 @@ class Ouvrage(models.Model):
     # est effacé à chaque déploiement : tant qu'aucun stockage persistant
     # n'est branché, le lien externe est la voie sûre en production.
     couverture     = models.ImageField(upload_to='bibliotheque/couvertures/', null=True, blank=True)
-    couverture_url = models.URLField(blank=True, help_text="À défaut de fichier : lien vers l'image de couverture")
+    couverture_url = models.URLField(blank=True, help_text="À défaut de fichier : lien vers l'image (un lien de partage Google Drive "
+                                                "convient). Vide + PDF sur Drive : sa première page sert de couverture.")
     fichier        = models.FileField(upload_to='bibliotheque/fichiers/', null=True, blank=True,
                                       help_text="PDF, MP3…")
     lien_externe   = models.URLField(blank=True,
-                                     help_text="À défaut de fichier : lien de lecture / écoute / téléchargement")
+                                     help_text="À défaut de fichier : lien de lecture / écoute / téléchargement. "
+                                               "Google Drive : partager en « Tous les utilisateurs disposant du lien ».")
 
     acces         = models.CharField(max_length=10, choices=Acces.choices, default=Acces.PUBLIC)
     est_publie    = models.BooleanField(default=True, help_text="Décocher pour masquer de la vitrine")
