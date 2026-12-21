@@ -43,7 +43,7 @@ class CouvertureDriveTests(TestCase):
 
     def test_liens_drive_convertis_en_image(self):
         from .serializers import image_drive
-        attendu = 'https://drive.google.com/thumbnail?id=1AbCdEfGhIjKlMnOp&sz=w800'
+        attendu = 'https://drive.google.com/thumbnail?id=1AbCdEfGhIjKlMnOp&sz=w400'
         for lien in ['https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing',
                      'https://drive.google.com/open?id=1AbCdEfGhIjKlMnOp',
                      'https://drive.google.com/uc?export=view&id=1AbCdEfGhIjKlMnOp']:
