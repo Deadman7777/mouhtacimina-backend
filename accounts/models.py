@@ -39,6 +39,12 @@ class Cellule(models.Model):
         help_text="Numéro Wave / OM qui reçoit les paiements (cartes de membre) de la cellule"
     )
 
+    # Prix de la carte de membre pour la cellule (anciens : 5 000 F)
+    prix_carte = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Prix de la carte de membre pour cette cellule ; vide = prix de l'offre"
+    )
+
     class Meta:
         verbose_name = 'Cellule'
         ordering = ['nom']

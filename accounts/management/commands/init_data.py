@@ -26,6 +26,8 @@ class Command(BaseCommand):
         # Numéros Wave / OM communiqués par le bureau le 2026-12-21. Posés
         # seulement s'ils sont vides : une correction faite dans l'admin reste.
         numeros = {'UGB': '775967470', 'DAKAR': '775050226', 'NORD': '776518211'}
+        # Carte de membre des anciens (Dakar, Nord) : 5 000 F (bureau, 2026-12-22)
+        prix_cartes = {'DAKAR': Decimal('5000'), 'NORD': Decimal('5000')}
 
         for nom, (desc, bareme, montant) in config.items():
             c, created = Cellule.objects.get_or_create(
@@ -41,6 +43,8 @@ class Command(BaseCommand):
                 c.montant_cotisation = montant
             if not c.numero_paiement and nom in numeros:
                 c.numero_paiement = numeros[nom]
+            if c.prix_carte is None and nom in prix_cartes:
+                c.prix_carte = prix_cartes[nom]
             c.save()
             etat = "créée" if created else "mise à jour"
             self.stdout.write(
