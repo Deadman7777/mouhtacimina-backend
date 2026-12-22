@@ -35,7 +35,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from accounts.permissions import IsAdminCellule
 from cotisations.paytech_service import PaytechService
 
-from .models import CarteMembre, OffreCarte, numero_paiement_pour
+from .models import CarteMembre, OffreCarte, numero_paiement_pour, prix_pour
 from .serializers import (
     ActivationSerializer, CarteAdminSerializer, CarteMembreSerializer,
     DeclarationPaiementCarteSerializer, OffreCarteSerializer,
@@ -127,7 +127,7 @@ def acheter_carte(request):
         offre=offre, membre=membre, annee=offre.annee,
         origine=CarteMembre.Origine.EN_LIGNE,
         statut=CarteMembre.Statut.EN_ATTENTE,
-        montant=offre.prix, moyen=_moyen_vers_choix(moyen),
+        montant=prix_pour(offre, membre), moyen=_moyen_vers_choix(moyen),
     )
     ref = f'{PREFIXE_REF}{carte.pk}-{uuid.uuid4().hex[:8].upper()}'
     carte.reference_transaction = ref
@@ -135,7 +135,7 @@ def acheter_carte(request):
 
     result = PaytechService.demander_paiement(
         item_name=f'{offre.libelle} {offre.annee}',
-        item_price=offre.prix,
+        item_price=carte.montant,
         ref_command=ref,
         custom_field={'carte_id': carte.pk, 'membre_id': membre.id, 'ref': ref},
         payment_method=moyen,
@@ -174,7 +174,7 @@ def _declarer_paiement_carte(request, offre):
             offre=offre, membre=membre, annee=offre.annee,
             origine=CarteMembre.Origine.EN_LIGNE,
             statut=CarteMembre.Statut.EN_ATTENTE,
-            montant=offre.prix,
+            montant=prix_pour(offre, membre),
             numero_destinataire=numero_paiement_pour(membre),
             **serializer.validated_data,
         )

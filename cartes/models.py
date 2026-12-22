@@ -27,6 +27,14 @@ def numero_paiement_pour(membre):
     return (cellule.numero_paiement if cellule else '') or settings.NUMERO_PAIEMENT_CARTE
 
 
+def prix_pour(offre, membre):
+    """Prix de la carte pour la cellule du membre (anciens), sinon celui de l'offre."""
+    cellule = getattr(membre, 'cellule', None)
+    if cellule is not None and cellule.prix_carte is not None:
+        return cellule.prix_carte
+    return offre.prix
+
+
 class OffreCarte(models.Model):
     """Formule de carte proposée à l'achat (ex. « Carte membre 2027 — 2 000 FCFA »)."""
     libelle     = models.CharField(max_length=120)

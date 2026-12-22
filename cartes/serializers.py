@@ -15,12 +15,13 @@ class OffreCarteSerializer(serializers.ModelSerializer):
     numero_paiement   = serializers.SerializerMethodField()
     nom_paiement      = serializers.SerializerMethodField()
     numeros_cellules  = serializers.SerializerMethodField()
+    prix_cellules     = serializers.SerializerMethodField()
 
     class Meta:
         model  = OffreCarte
         fields = ['id', 'libelle', 'description', 'avantages', 'prix', 'annee',
                   'paiement_en_ligne', 'numero_paiement', 'nom_paiement',
-                  'numeros_cellules']
+                  'numeros_cellules', 'prix_cellules']
 
     def get_paiement_en_ligne(self, obj):
         return settings.PAIEMENT_EN_LIGNE_ACTIF
@@ -30,6 +31,11 @@ class OffreCarteSerializer(serializers.ModelSerializer):
 
     def get_nom_paiement(self, obj):
         return settings.NOM_PAIEMENT_CARTE
+
+    def get_prix_cellules(self, obj):
+        """{id de cellule: {"cellule": nom, "prix": "5000.00"}} pour les cellules à prix propre."""
+        return {str(c.pk): {'cellule': str(c), 'prix': f'{c.prix_carte:.2f}'}
+                for c in Cellule.objects.exclude(prix_carte__isnull=True)}
 
     def get_numeros_cellules(self, obj):
         """{id de cellule: numéro}, pour afficher au membre celui de sa cellule."""

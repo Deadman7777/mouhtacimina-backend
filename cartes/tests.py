@@ -224,3 +224,27 @@ class NumeroParCelluleTests(TestCase):
                 'offre': offre.id, 'moyen': 'wave', 'telephone_paiement': '781112233'})
             self.assertEqual(r.status_code, 201, r.content)
             self.assertEqual(r.json()['numero_destinataire'], attendu)
+
+
+@override_settings(PAIEMENT_EN_LIGNE_ACTIF=False)
+class PrixParCelluleTests(TestCase):
+
+    def test_anciens_paient_le_prix_de_leur_cellule(self):
+        from decimal import Decimal
+        from accounts.models import Cellule
+        dakar = Cellule.objects.create(nom='DAKAR', prix_carte=Decimal('5000'))
+        ugb = Cellule.objects.create(nom='UGB')
+        offre = OffreCarte.objects.create(libelle='Carte membre', prix=2000, annee=2099)
+
+        publique = APIClient().get('/api/public/cartes/offres/').json()[0]
+        self.assertEqual(publique['prix_cellules'], {str(dakar.pk): {'cellule': 'Cellule Dakar', 'prix': '5000.00'}})
+
+        for i, (cellule, attendu) in enumerate([(dakar, '5000.00'), (ugb, '2000.00'), (None, '2000.00')]):
+            membre = User.objects.create_user(
+                username=f'p{i}@x.sn', email=f'p{i}@x.sn', password='motdepasse123', cellule=cellule)
+            client = APIClient()
+            client.force_authenticate(membre)
+            r = client.post('/api/cartes/acheter/', {
+                'offre': offre.id, 'moyen': 'wave', 'telephone_paiement': '781112233'})
+            self.assertEqual(r.status_code, 201, r.content)
+            self.assertEqual(r.json()['montant'], attendu)
