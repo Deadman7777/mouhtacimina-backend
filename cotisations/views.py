@@ -14,6 +14,19 @@ from .serializers import (
 from accounts.permissions import IsAdminOrReadOnly, IsAdminCellule
 
 
+def paiements_visibles(user, qs):
+    """
+    Paiements qu'un responsable peut voir et valider.
+
+    Chaque cellule encaisse sur son propre numéro Wave / OM, cotisations
+    globales comprises : seul le responsable de la cellule du membre peut donc
+    vérifier que l'argent est arrivé. Le super admin voit tout.
+    """
+    if user.role == 'super_admin':
+        return qs
+    return qs.filter(membre__cellule=user.cellule)
+
+
 class CotisationViewSet(viewsets.ModelViewSet):
     """
     GET    /api/cotisations/                         — Liste campagnes
@@ -85,7 +98,8 @@ class CotisationViewSet(viewsets.ModelViewSet):
     def paiements(self, request, pk=None):
         cotisation = self.get_object()
         statut     = request.query_params.get('statut')
-        qs         = cotisation.paiements.select_related('membre', 'valide_par')
+        qs         = paiements_visibles(
+            request.user, cotisation.paiements.select_related('membre', 'valide_par'))
 
         if statut:
             qs = qs.filter(statut=statut)
@@ -101,7 +115,8 @@ class CotisationViewSet(viewsets.ModelViewSet):
     )
     def valider_paiement(self, request, pk=None, paiement_id=None):
         try:
-            paiement = Paiement.objects.get(id=paiement_id, cotisation_id=pk)
+            paiement = paiements_visibles(request.user, Paiement.objects.all()) \
+                .get(id=paiement_id, cotisation_id=pk)
         except Paiement.DoesNotExist:
             return Response({'error': 'Paiement introuvable.'}, status=404)
 
@@ -151,13 +166,7 @@ class PaiementAdminViewSet(viewsets.ReadOnlyModelViewSet):
             'membre', 'cotisation', 'valide_par'
         ).order_by('-date_paiement')
 
-        # Admin cellule voit les paiements de sa cellule
-        if user.role == 'admin_cellule':
-            qs = qs.filter(
-                Q(cotisation__cellule=user.cellule) |
-                Q(cotisation__cellule__isnull=True)
-            )
-        return qs
+        return paiements_visibles(user, qs)
 
     @action(detail=True, methods=['post'])
     def valider(self, request, pk=None):
@@ -236,6 +245,14 @@ def initier_paiement_paytech(request, cotisation_id):
         return Response(
             {'error': 'Cette cotisation est fermée.'},
             status=drf_status.HTTP_400_BAD_REQUEST
+        )
+
+    if not settings.PAIEMENT_EN_LIGNE_ACTIF:
+        return Response(
+            {'error': "Le paiement en ligne est désactivé pour le moment. "
+                      "Envoyez le montant par Wave ou Orange Money au numéro "
+                      "de votre cellule, puis déclarez-le avec « J'ai déjà payé »."},
+            status=drf_status.HTTP_403_FORBIDDEN
         )
 
     membre  = request.user
