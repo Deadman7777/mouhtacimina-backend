@@ -1,3 +1,4 @@
+from django.conf import settings
 from rest_framework import serializers
 from .models import Cotisation, Paiement, CotisationMensuelleConfig
 from accounts.serializers import MembreListSerializer
@@ -48,6 +49,10 @@ class CotisationListSerializer(serializers.ModelSerializer):
     evenement_titre          = serializers.CharField(source='evenement.titre', read_only=True)
     # Montant personnalisé selon le membre connecté
     montant_pour_moi         = serializers.SerializerMethodField()
+    # Comment payer : en ligne (Paytech) ou par déclaration, au numéro de la
+    # cellule du membre connecté.
+    paiement_en_ligne        = serializers.SerializerMethodField()
+    numero_paiement          = serializers.SerializerMethodField()
 
     class Meta:
         model  = Cotisation
@@ -58,6 +63,7 @@ class CotisationListSerializer(serializers.ModelSerializer):
             'periodicite', 'periodicite_display',
             'date_limite', 'est_active', 'mois_concerne',
             'total_collecte', 'nb_paiements', 'nb_en_attente',
+            'paiement_en_ligne', 'numero_paiement',
         ]
 
     def get_montant_pour_moi(self, obj):
@@ -66,6 +72,15 @@ class CotisationListSerializer(serializers.ModelSerializer):
             montant = obj.montant_pour_membre(request.user)
             return str(montant) if montant is not None else None
         return None
+
+    def get_paiement_en_ligne(self, obj):
+        return settings.PAIEMENT_EN_LIGNE_ACTIF
+
+    def get_numero_paiement(self, obj):
+        from cartes.models import numero_paiement_pour
+        request = self.context.get('request')
+        membre = request.user if request and request.user.is_authenticated else None
+        return numero_paiement_pour(membre)
 
 
 class CotisationDetailSerializer(CotisationListSerializer):
