@@ -71,8 +71,15 @@ class ValidationParCelluleTests(TestCase):
     def setUp(self):
         self.ugb = Cellule.objects.create(nom='UGB')
         self.dakar = Cellule.objects.create(nom='DAKAR')
-        self.admin_ugb = creer_user('a.ugb@x.sn', role='admin_cellule', cellule=self.ugb)
-        self.admin_dakar = creer_user('a.dkr@x.sn', role='admin_cellule', cellule=self.dakar)
+        # Le trésorier de chaque cellule valide ; le secrétaire (admin de
+        # cellule) consulte.
+        self.admin_ugb = creer_user('t.ugb@x.sn', cellule=self.ugb,
+                                    est_bureau=True, poste_bureau='tresorier')
+        self.admin_dakar = creer_user('t.dkr@x.sn', cellule=self.dakar,
+                                      est_bureau=True, poste_bureau='tresorier')
+        self.secretaire_ugb = creer_user('s.ugb@x.sn', role='admin_cellule', cellule=self.ugb)
+        self.bureau_ugb = creer_user('b.ugb@x.sn', cellule=self.ugb,
+                                     est_bureau=True, poste_bureau='sg')
         self.super_admin = creer_user('sa@x.sn', role='super_admin')
         globale = Cotisation.objects.create(titre='Globale', montant_suggere=Decimal('1000'))
         self.p_ugb = Paiement.objects.create(
@@ -119,3 +126,52 @@ class ValidationParCelluleTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.p_ugb.refresh_from_db()
         self.assertEqual((self.p_ugb.statut, self.p_ugb.valide_par), ('valide', self.admin_ugb))
+
+    def test_secretaire_consulte_sans_valider(self):
+        c = self.client_de(self.secretaire_ugb)
+        self.assertEqual(self.ids(c.get('/api/cotisations/admin/paiements/')), {self.p_ugb.id})
+        r1 = c.post(f'/api/cotisations/admin/paiements/{self.p_ugb.id}/valider/',
+                    {'statut': 'valide'})
+        r2 = c.post(f'/api/cotisations/{self.globale.id}/paiements/{self.p_ugb.id}/valider/',
+                    {'statut': 'valide'})
+        self.assertEqual((r1.status_code, r2.status_code), (403, 403))
+
+    def test_bureau_hors_tresorier_sans_acces_aux_paiements(self):
+        c = self.client_de(self.bureau_ugb)
+        self.assertEqual(c.get('/api/cotisations/admin/paiements/').status_code, 403)
+
+    def test_super_admin_valide_en_secours(self):
+        c = self.client_de(self.super_admin)
+        r = c.post(f'/api/cotisations/admin/paiements/{self.p_dakar.id}/valider/',
+                   {'statut': 'valide'})
+        self.assertEqual(r.status_code, 200, r.content)
+
+
+class NominationTresorierTests(TestCase):
+    """Seul le super admin nomme ou retire un trésorier."""
+
+    def setUp(self):
+        self.ugb = Cellule.objects.create(nom='UGB')
+        self.super_admin = creer_user('sa@x.sn', role='super_admin')
+        self.secretaire = creer_user('s@x.sn', role='admin_cellule', cellule=self.ugb)
+        self.membre = creer_user('m@x.sn', cellule=self.ugb)
+
+    def patch(self, auteur, cible, corps):
+        client = APIClient()
+        client.force_authenticate(auteur)
+        return client.patch(f'/api/auth/membres/{cible.id}/', corps, format='json')
+
+    def test_le_secretaire_ne_peut_pas_nommer_un_tresorier(self):
+        corps = {'est_bureau': True, 'poste_bureau': 'tresorier'}
+        self.assertEqual(self.patch(self.secretaire, self.membre, corps).status_code, 400)
+        self.assertEqual(self.patch(self.secretaire, self.secretaire, corps).status_code, 400)
+        # Les autres postes restent possibles
+        r = self.patch(self.secretaire, self.membre, {'est_bureau': True, 'poste_bureau': 'sg'})
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_le_super_admin_nomme_et_le_droit_apparait(self):
+        r = self.patch(self.super_admin, self.membre, {'est_bureau': True, 'poste_bureau': 'tresorier'})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()['peut_valider_paiements'])
+        # Le secrétaire ne peut pas non plus le retirer
+        self.assertEqual(self.patch(self.secretaire, self.membre, {'est_bureau': False}).status_code, 400)

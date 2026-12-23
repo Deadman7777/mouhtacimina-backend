@@ -186,20 +186,43 @@ class PaiementManuelCartesTests(TestCase):
         self.assertEqual(self.declarer(telephone_paiement='').status_code, 400)
         self.assertEqual(self.declarer(telephone_paiement='', moyen='especes').status_code, 201)
 
-    def test_admin_cellule_ne_valide_pas_hors_cellule(self):
+    def _cellules(self):
         from accounts.models import Cellule
         c1 = Cellule.objects.create(nom=Cellule.Nom.choices[0][0])
         c2 = Cellule.objects.create(nom=Cellule.Nom.choices[1][0])
         self.membre.cellule = c1
         self.membre.save()
-        admin_c2 = User.objects.create_user(
-            username='ac@x.sn', email='ac@x.sn', password='motdepasse123',
-            role='admin_cellule', cellule=c2)
-        carte_id = self.declarer().json()['id']
+        return c1, c2
+
+    def _client(self, **champs):
+        u = User.objects.create_user(
+            username=f"{len(User.objects.all())}@x.sn", email=f"{len(User.objects.all())}@x.sn",
+            password='motdepasse123', **champs)
         client = APIClient()
-        client.force_authenticate(admin_c2)
+        client.force_authenticate(u)
+        return client
+
+    def test_tresorier_ne_valide_pas_hors_cellule(self):
+        _, c2 = self._cellules()
+        client = self._client(cellule=c2, est_bureau=True, poste_bureau='tresorier')
+        carte_id = self.declarer().json()['id']
         r = client.post(f'/api/cartes/admin/{carte_id}/valider/', {'statut': 'valide'})
         self.assertEqual(r.status_code, 404)
+
+    def test_tresorier_de_la_cellule_valide(self):
+        c1, _ = self._cellules()
+        client = self._client(cellule=c1, est_bureau=True, poste_bureau='tresorier')
+        carte_id = self.declarer().json()['id']
+        r = client.post(f'/api/cartes/admin/{carte_id}/valider/', {'statut': 'valide'})
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_secretaire_admin_cellule_consulte_sans_valider(self):
+        c1, _ = self._cellules()
+        client = self._client(cellule=c1, role='admin_cellule')
+        carte_id = self.declarer().json()['id']
+        self.assertEqual(client.get('/api/cartes/admin/').status_code, 200)
+        r = client.post(f'/api/cartes/admin/{carte_id}/valider/', {'statut': 'valide'})
+        self.assertEqual(r.status_code, 403)
 
 
 @override_settings(PAIEMENT_EN_LIGNE_ACTIF=False, NUMERO_PAIEMENT_CARTE='775967470')

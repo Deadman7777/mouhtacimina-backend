@@ -32,7 +32,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from django_filters.rest_framework import DjangoFilterBackend
 
-from accounts.permissions import IsAdminCellule
+from accounts.permissions import PeutValiderPaiements, PeutVoirPaiements
 from cotisations.paytech_service import PaytechService
 
 from .models import CarteMembre, OffreCarte, numero_paiement_pour, prix_pour
@@ -243,7 +243,7 @@ class CarteAdminViewSet(viewsets.ReadOnlyModelViewSet):
     POST /api/cartes/admin/{id}/valider/ — { "statut": "valide" | "rejete", "note": "" }
     """
     serializer_class   = CarteAdminSerializer
-    permission_classes = [IsAdminCellule]
+    permission_classes = [PeutVoirPaiements]
     filter_backends    = [DjangoFilterBackend, filters.SearchFilter]
     filterset_fields   = ['statut', 'origine', 'annee', 'offre']
     search_fields      = ['numero', 'membre__first_name', 'membre__last_name',
@@ -258,7 +258,7 @@ class CarteAdminViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(Q(membre__cellule=user.cellule) | Q(membre__isnull=True))
         return qs
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=['post'], permission_classes=[PeutValiderPaiements])
     def valider(self, request, pk=None):
         serializer = ValidationCarteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
