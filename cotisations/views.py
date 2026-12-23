@@ -11,16 +11,17 @@ from .serializers import (
     CotisationListSerializer, CotisationDetailSerializer,
     PaiementSerializer, ValiderPaiementSerializer
 )
-from accounts.permissions import IsAdminOrReadOnly, IsAdminCellule
+from accounts.permissions import IsAdminOrReadOnly, PeutVoirPaiements, PeutValiderPaiements
 
 
 def paiements_visibles(user, qs):
     """
-    Paiements qu'un responsable peut voir et valider.
+    Paiements qu'un responsable peut voir (et, s'il est trésorier, valider).
 
-    Chaque cellule encaisse sur son propre numéro Wave / OM, cotisations
-    globales comprises : seul le responsable de la cellule du membre peut donc
-    vérifier que l'argent est arrivé. Le super admin voit tout.
+    Chaque cellule encaisse sur son propre numéro Wave / OM, tenu par son
+    trésorier, cotisations globales comprises : seul le trésorier de la
+    cellule du membre peut vérifier que l'argent est arrivé. Le secrétaire
+    (admin de cellule) consulte. Le super admin voit tout.
     """
     if user.role == 'super_admin':
         return qs
@@ -94,7 +95,7 @@ class CotisationViewSet(viewsets.ModelViewSet):
         )
 
     # ── Liste paiements ──────────────────────────────────────
-    @action(detail=True, methods=['get'], permission_classes=[IsAdminCellule])
+    @action(detail=True, methods=['get'], permission_classes=[PeutVoirPaiements])
     def paiements(self, request, pk=None):
         cotisation = self.get_object()
         statut     = request.query_params.get('statut')
@@ -111,7 +112,7 @@ class CotisationViewSet(viewsets.ModelViewSet):
         detail=True,
         methods=['post'],
         url_path='paiements/(?P<paiement_id>[^/.]+)/valider',
-        permission_classes=[IsAdminCellule]
+        permission_classes=[PeutValiderPaiements]
     )
     def valider_paiement(self, request, pk=None, paiement_id=None):
         try:
@@ -156,7 +157,7 @@ class PaiementAdminViewSet(viewsets.ReadOnlyModelViewSet):
     Filtrable par statut: ?statut=en_attente
     """
     serializer_class   = PaiementSerializer
-    permission_classes = [IsAdminCellule]
+    permission_classes = [PeutVoirPaiements]
     filter_backends    = [DjangoFilterBackend]
     filterset_fields   = ['statut', 'moyen', 'cotisation']
 
@@ -168,7 +169,7 @@ class PaiementAdminViewSet(viewsets.ReadOnlyModelViewSet):
 
         return paiements_visibles(user, qs)
 
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=['post'], permission_classes=[PeutValiderPaiements])
     def valider(self, request, pk=None):
         paiement = self.get_object()
         from django.utils import timezone

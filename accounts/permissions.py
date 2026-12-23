@@ -52,3 +52,23 @@ class IsAdmin(BasePermission):
         return request.user.is_authenticated and request.user.role in [
             'super_admin', 'admin_cellule'
         ]
+
+
+class PeutVoirPaiements(BasePermission):
+    """
+    Listes de paiements et de cartes : super admin, admin de cellule
+    (le secrétaire, en lecture) et trésorier de cellule.
+    """
+    def has_permission(self, request, view):
+        u = request.user
+        return u.is_authenticated and (
+            u.role in ['super_admin', 'admin_cellule'] or u.est_tresorier)
+
+
+class PeutValiderPaiements(BasePermission):
+    """
+    Valider ou rejeter un paiement : le trésorier de la cellule, qui vérifie
+    la réception sur son téléphone, et le super admin en secours.
+    """
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.peut_valider_paiements

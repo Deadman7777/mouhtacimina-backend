@@ -153,6 +153,16 @@ class User(AbstractUser):
         help_text="Poste occupé au bureau (si est_bureau=True)"
     )
 
+    @property
+    def est_tresorier(self):
+        """Trésorier de sa cellule : c'est lui qui tient le numéro Wave / OM."""
+        return self.est_bureau and self.poste_bureau == self.PosteBureau.TRESORIER
+
+    @property
+    def peut_valider_paiements(self):
+        """Valider l'argent reçu : trésorier de la cellule, ou super admin en secours."""
+        return self.role == self.Role.SUPER_ADMIN or self.est_tresorier
+
     # ── Infos académiques ────────────────────────────────────
     ufr           = models.CharField(max_length=10, choices=Ufr.choices, blank=True)
     specialite    = models.CharField(max_length=100, blank=True)

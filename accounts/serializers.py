@@ -54,6 +54,8 @@ class MembreDetailSerializer(serializers.ModelSerializer):
         max_digits=10, decimal_places=2, read_only=True
     )
     objectif_cotisation_label = serializers.CharField(read_only=True)
+    # Trésorier de sa cellule ou super admin : peut valider l'argent reçu.
+    peut_valider_paiements    = serializers.BooleanField(read_only=True)
 
     class Meta:
         model  = User
@@ -70,6 +72,7 @@ class MembreDetailSerializer(serializers.ModelSerializer):
             'dette_cotisation', 'objectif_cotisation_label',
             # Bureau
             'est_bureau', 'poste_bureau', 'poste_bureau_display',
+            'peut_valider_paiements',
             # Académique
             'ufr', 'ufr_display', 'specialite', 'niveau_etude',
             'promo', 'est_diplome', 'annee_diplome',
@@ -149,6 +152,17 @@ class AdminMembreSerializer(MembreDetailSerializer):
                 {'poste_bureau': "Choisissez le poste au bureau."})
         if not est_bureau:
             data['poste_bureau'] = ''
+            poste = ''
+
+        # Le trésorier valide l'argent reçu : le nommer ou le retirer est
+        # réservé au super admin (sinon un admin de cellule pourrait se
+        # donner ce droit, ou le donner à un autre).
+        tresorier = User.PosteBureau.TRESORIER
+        etait = membre.est_bureau and membre.poste_bureau == tresorier
+        sera  = est_bureau and poste == tresorier
+        if etait != sera and request.user.role != User.Role.SUPER_ADMIN:
+            raise serializers.ValidationError(
+                {'poste_bureau': "Seul le super admin peut nommer ou retirer un trésorier."})
 
         # Passage officiel : la dette se calcule depuis la signature de
         # l'engagement. Sans date, elle resterait à 0 indéfiniment.
